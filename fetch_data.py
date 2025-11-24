@@ -137,6 +137,14 @@ def fetch_historical_model_pnls_json():
     url = "https://nof1.ai/api/account-totals"
     try:
         req = Request(url)
+        # Add headers to mimic a browser request and avoid 429 errors
+        req.add_header(
+            "User-Agent",
+            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36",
+        )
+        req.add_header("Accept", "application/json, text/plain, */*")
+        req.add_header("Accept-Language", "en-US,en;q=0.9")
+        req.add_header("Referer", "https://nof1.ai/")
         with urlopen(req, timeout=10) as resp:
             raw = resp.read()
             try:
@@ -159,15 +167,21 @@ def fetch_historical_model_pnls():
         with open("data/account_totals.jsonl", "r") as f:
             data = json.loads(f.read())
     except FileNotFoundError:
-        print("fnf")
         data = fetch_historical_model_pnls_json()
+
+    if data is None:
+        print("Failed to fetch data from API")
+        return
 
     pnl_df = data.get("accountTotals", [])
     pnl_df = pd.DataFrame(pnl_df)
-    pnl_df = pnl_df[["timestamp", "realized_pnl", "model_id", "cum_pnl_pct"]]
+    pnl_df = pnl_df[
+        ["timestamp", "realized_pnl", "model_id", "cum_pnl_pct", "competition_name"]
+    ]
     pnl_df["realized_pnl"] = pnl_df["realized_pnl"].astype(float)
     pnl_df["cum_pnl_pct"] = pnl_df["cum_pnl_pct"].astype(float)
     pnl_df["timestamp"] = pd.to_datetime(pnl_df.timestamp.astype(int), unit="s")
+    pnl_df["competition_name"] = pnl_df["competition_name"].str.strip("Competition ")
     pnl_df = pnl_df.set_index("timestamp")
 
     pnl_df.to_csv(f"{BASE_DIR}/historical_pnl_pct.csv")
